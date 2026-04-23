@@ -1,0 +1,18 @@
+First Name,Last Name,Email,Phone,Lead Source,Status,Budget Min,Budget Max,Notes
+Jane,Doe,jane@example.com,(304) 906-5239,Zillow,NEW,300000,450000,Baseline — already canonical phone
+John,Smith,John.Smith@Example.com,304-906-5240,Referral,contacted,"$350,000","$500,000","Hyphen phone + mixed-case email (expect lowercased)"
+Maria,Garcia,maria@example.com,304.906.5241,Website,QUALIFIED,"400,000","650,000","She said ""must have a yard"" and a garage."
+Ahmed,Khan,ahmed@example.com,3049065242,Open House,SHOWING,500000,750000,"Raw 10-digit phone + multi-line note:
+tour scheduled Saturday
+pre-approved with Chase"
+Lin,,lin@example.com,,Facebook Ads,new,250000,,Blank phone + blank last name — both optional
+Tomás,O'Neil,tomas@example.com,304 906 5244,Referral,closed_won,700000,850000,Unicode + apostrophe + spaced phone
+Alex,Jordan,alex@example.com,(304) 906-5245,Zillow,Closed Won,300000,400000,"Status ""Closed Won"" with a space — should map to CLOSED_WON"
+Robin,Hart,robin@example.com,(304) 906-5246,Zillow,NEW,"1,250.50",2000000,Decimal budget — should round to 1251
+Taylor,Brook,jane@example.com,(304) 906-5247,Zillow,NEW,300000,500000,Duplicate email of row 1 — valid in preview but skipped on import
+Sam,Lee,not-an-email,(304) 906-5248,Zillow,NEW,300000,400000,Invalid email — expect preview error
+,Nguyen,kim@example.com,(304) 906-5249,Zillow,NEW,300000,400000,Missing first name — expect preview error
+Casey,Stone,casey@example.com,555-0100,Zillow,NEW,300000,400000,7-digit phone — expect preview error
+Pat,Rivers,pat@example.com,+1-304-906-5299,Zillow,NEW,300000,400000,11-digit phone (country code) — expect preview error
+Dana,West,dana@example.com,(304) 906-5250,Zillow,NEW,-500,100000,Negative budget — expect preview error
+

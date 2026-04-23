@@ -1,0 +1,33 @@
+{
+  "id": "123-Main-St,-Austin,-TX-78701",
+  "formattedAddress": "123 Main St, Austin, TX 78701",
+  "addressLine1": "123 Main St",
+  "city": "Austin",
+  "state": "TX",
+  "zipCode": "78701",
+  "propertyType": "Single Family",
+  "bedrooms": 4,
+  "bathrooms": 3,
+  "squareFootage": 2450,
+  "lotSize": 8712,
+  "yearBuilt": 2005,
+  "price": 649000,
+  "status": "Active",
+  "listedDate": "2026-03-15T00:00:00.000Z",
+  "daysOnMarket": 38,
+  "description": "Charming 4-bedroom home in the heart of Austin with an open floor plan, updated kitchen, and a large backyard.",
+  "photos": [
+    "https://example.com/listing-1.jpg",
+    "https://example.com/listing-2.jpg",
+    "https://example.com/listing-3.jpg"
+  ],
+  "listingAgent": {
+    "name": "Jane Doe",
+    "phone": "5125551234",
+    "email": "jane.doe@example.com"
+  },
+  "listingOffice": {
+    "name": "Austin Realty Group",
+    "phone": "5125559876"
+  }
+}

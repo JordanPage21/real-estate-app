@@ -1,0 +1,360 @@
+// Prisma schema for the real-estate platform.
+// Multi-tenant via `teamId` on every tenant-owned model.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// --- Tenancy & Identity ---
+
+model Team {
+  id          String   @id @default(cuid())
+  name        String
+  createdAt   DateTime @default(now())
+  users       User[]
+  invites     Invite[]
+  leads       Lead[]
+  tags        Tag[]
+  properties  Property[]
+  documents   Document[]
+  auditLogs   AuditLog[]
+  integrations Integration[]
+}
+
+enum Role {
+  AGENT
+  ADMIN
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  emailVerified DateTime?
+  name          String?
+  image         String?
+  role          Role      @default(AGENT)
+  teamId        String?
+  team          Team?     @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  createdAt     DateTime  @default(now())
+
+  accounts      Account[]
+  sessions      Session[]
+
+  ownedLeads    Lead[]       @relation("LeadOwner")
+  activities    Activity[]
+  tasks         Task[]
+  showings      Showing[]    @relation("ShowingAgent")
+  uploadedDocs  Document[]   @relation("DocUploader")
+  savedProps    LeadProperty[] @relation("LeadPropertySavedBy")
+  auditLogs     AuditLog[]
+
+  @@index([teamId])
+}
+
+// Auth.js adapter tables
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Invite {
+  id        String   @id @default(cuid())
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  email     String
+  role      Role     @default(AGENT)
+  token     String   @unique
+  expiresAt DateTime
+  acceptedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([teamId])
+  @@index([email])
+}
+
+// --- CRM ---
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  SHOWING
+  OFFER
+  CLOSED_WON
+  CLOSED_LOST
+}
+
+model Lead {
+  id         String     @id @default(cuid())
+  teamId     String
+  team       Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  ownerId    String?
+  owner      User?      @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  firstName  String
+  lastName   String?
+  email      String?
+  phone      String?
+  source     String?
+  status     LeadStatus @default(NEW)
+  budgetMin  Int?
+  budgetMax  Int?
+  prefs      Json?
+  notes      String?    @db.Text
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  tags       LeadTag[]
+  activities Activity[]
+  tasks      Task[]
+  properties LeadProperty[]
+  showings   Showing[]
+  documents  Document[]
+
+  @@index([teamId])
+  @@index([teamId, status])
+  @@index([ownerId])
+}
+
+model Tag {
+  id     String     @id @default(cuid())
+  teamId String
+  team   Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  name   String
+  color  String?
+  leads  LeadTag[]
+
+  @@unique([teamId, name])
+}
+
+model LeadTag {
+  leadId String
+  tagId  String
+  lead   Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([leadId, tagId])
+  @@index([tagId])
+}
+
+enum ActivityType {
+  NOTE
+  EMAIL
+  SMS
+  CALL
+  SHOWING
+  SYSTEM
+}
+
+model Activity {
+  id        String       @id @default(cuid())
+  leadId    String
+  lead      Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type      ActivityType
+  body      String?      @db.Text
+  meta      Json?
+  createdAt DateTime     @default(now())
+
+  @@index([leadId, createdAt])
+}
+
+model Task {
+  id       String    @id @default(cuid())
+  leadId   String
+  lead     Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  userId   String?
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  title    String
+  dueAt    DateTime?
+  doneAt   DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([leadId])
+  @@index([userId, dueAt])
+}
+
+// --- Listings ---
+
+enum PropertyStatus {
+  ACTIVE
+  PENDING
+  SOLD
+  OFF_MARKET
+}
+
+model Property {
+  id             String         @id @default(cuid())
+  teamId         String
+  team           Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  externalId     String?
+  externalSource String?
+  address        String
+  city           String?
+  state          String?
+  zip            String?
+  price          Int?
+  beds           Int?
+  baths          Float?
+  sqft           Int?
+  lotSqft        Int?
+  status         PropertyStatus @default(ACTIVE)
+  description    String?        @db.Text
+  photos         Json?
+  raw            Json?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  leads     LeadProperty[]
+  showings  Showing[]
+  documents Document[]
+
+  @@unique([teamId, externalSource, externalId])
+  @@index([teamId])
+  @@index([teamId, status])
+}
+
+model LeadProperty {
+  leadId     String
+  propertyId String
+  savedAt    DateTime @default(now())
+  savedById  String?
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  savedBy    User?    @relation("LeadPropertySavedBy", fields: [savedById], references: [id], onDelete: SetNull)
+
+  @@id([leadId, propertyId])
+  @@index([propertyId])
+}
+
+// --- Showings ---
+
+enum ShowingStatus {
+  SCHEDULED
+  CONFIRMED
+  COMPLETED
+  CANCELED
+}
+
+model Showing {
+  id        String        @id @default(cuid())
+  leadId    String
+  lead      Lead          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  propertyId String
+  property  Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  agentId   String
+  agent     User          @relation("ShowingAgent", fields: [agentId], references: [id], onDelete: Cascade)
+  startAt   DateTime
+  endAt     DateTime
+  status    ShowingStatus @default(SCHEDULED)
+  notes     String?       @db.Text
+  reminders Json?
+  gcalEventId String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([agentId, startAt])
+  @@index([leadId])
+  @@index([propertyId])
+}
+
+// --- Documents ---
+
+model Document {
+  id          String   @id @default(cuid())
+  teamId      String
+  team        Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  leadId      String?
+  lead        Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  propertyId  String?
+  property    Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  uploadedById String
+  uploadedBy  User     @relation("DocUploader", fields: [uploadedById], references: [id], onDelete: Cascade)
+  name        String
+  r2Key       String   @unique
+  contentType String
+  sizeBytes   Int
+  category    String?
+  createdAt   DateTime @default(now())
+
+  @@index([teamId])
+  @@index([leadId])
+  @@index([propertyId])
+}
+
+// --- Observability & Integrations ---
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  teamId     String
+  team       Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  targetType String?
+  targetId   String?
+  meta       Json?
+  createdAt  DateTime @default(now())
+
+  @@index([teamId, createdAt])
+}
+
+enum IntegrationKind {
+  GOOGLE
+  TWILIO
+  RESEND
+  RENTCAST
+  DOCUSIGN
+}
+
+model Integration {
+  id         String          @id @default(cuid())
+  teamId     String
+  team       Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  kind       IntegrationKind
+  ciphertext String          @db.Text
+  meta       Json?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@unique([teamId, kind])
+}

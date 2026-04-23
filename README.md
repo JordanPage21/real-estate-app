@@ -1,36 +1,83 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Real-estate platform
 
-## Getting Started
+A multi-tenant web app for real-estate agents — leads CRM, listings, showings, documents, and an AI assistant. Built on Next.js 16, TypeScript, Prisma, Postgres, Auth.js v5, Tailwind, and the Anthropic SDK.
 
-First, run the development server:
+This is **phase 0** (foundation). See `../../.claude/plans/fizzy-pondering-badger.md` for the full roadmap.
+
+## Prerequisites
+
+- Node.js ≥ 20.9 (the scaffold uses Next.js 16; Node 18 is no longer supported)
+- A Postgres database — either a free [Neon](https://neon.tech) project (recommended) or local Postgres via Docker
+
+## First-run setup
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local
+
+# Generate a secret for Auth.js and an encryption key.
+openssl rand -hex 32   # put into AUTH_SECRET
+openssl rand -hex 32   # put into ENCRYPTION_KEY
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Fill in `DATABASE_URL` and at minimum one auth provider (`AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`, or `RESEND_API_KEY` for email magic links).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run db:generate       # generate Prisma client
+npm run db:migrate         # create and apply initial migration
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Open <http://localhost:3000>. Sign in → create a team → land on the dashboard.
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Dev server (Turbopack, default in Next 16) |
+| `npm run build` | Production build |
+| `npm run start` | Production server |
+| `npm run db:generate` | `prisma generate` |
+| `npm run db:migrate` | `prisma migrate dev` |
+| `npm run db:studio` | Prisma Studio (DB browser) |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Architecture
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```
+src/
+  app/                     # Next.js App Router
+    (app)/                 # authenticated routes
+      dashboard/ leads/ properties/ showings/ documents/ assistant/ settings/
+    api/                   # route handlers (auth, webhooks, cron, ai/chat)
+    login/ onboarding/ accept-invite/  # public routes
+  server/
+    db.ts                  # Prisma client + tenant-isolation extension
+    auth.ts                # Auth.js v5 config
+    tenant-context.ts      # AsyncLocalStorage holding the current team/user
+    services/              # domain logic (team, leads, showings, docs, ai)
+    providers/             # external integrations (real estate, email, sms, storage, calendar)
+    ai/                    # Claude tool definitions and prompts
+  lib/
+    acl.ts                 # requireSession, requireRole, withTenant
+    crypto.ts              # AES-GCM helpers for integration secrets
+    utils.ts               # cn() etc.
+  components/
+    ui/                    # primitive shadcn-style components
+    app/                   # sidebar, topbar
+  proxy.ts                 # Next 16 proxy (replaces middleware.ts) — route guards
+prisma/
+  schema.prisma            # all data models
+```
 
-## Deploy on Vercel
+### Multi-tenant isolation
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Every request flows through `withTenant()` which sets an AsyncLocalStorage context with `{userId, teamId, role}`. A Prisma client extension auto-injects `teamId` on every read/write to tenant-owned models (`Lead`, `Property`, `Document`, `Tag`, `AuditLog`, `Integration`, `Invite`). Code that legitimately needs to bypass scope (Auth.js adapter, invite lookup before acceptance) uses `prismaUnscoped`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Activity, Task, Showing, LeadProperty, and LeadTag are scoped via their parent Lead/Property and validated at the service layer.
+
+## Deploy
+
+Target: Vercel. Set env vars in the Vercel dashboard. `DATABASE_URL` points to Neon (or similar). No config changes needed for Turbopack (default in Next 16).
+
+## Roadmap
+
+See `/Users/blessed/.claude/plans/fizzy-pondering-badger.md`. After phase 0 the order is: Leads CRM → Properties + RentCast → Showings + Calendar → Documents → AI assistant → Polish.
